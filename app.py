@@ -1,6 +1,7 @@
 import random
 import pandas as pd
 import streamlit as st
+st.set_page_config(page_title="Airline CEO Simulation", layout="wide") 
 
 
 def money(amount):
@@ -30,32 +31,32 @@ base_passengers = seats * base_load_factor
 starting_cash = 100_000_000   # ₹10 crore
 normal_rounds = 6
 max_rounds = 10
-unlock_cash = 120_000_000     # 1.2x starting cash by round 6
+unlock_cash = 200_000_000     # 2x starting cash by round 6
 unlock_profitable_rounds = 3
-win_cash = 150_000_000        # 1.5x starting cash by round 10
+win_cash = 300_000_000        # 3x starting cash by round 10
 
-# Seasonal demand, repeats every year (PLACEHOLDER numbers)
+# Seasonal demand, from DGCA domestic traffic 2025 (whole market, quarter ÷ average quarter)
 seasons = [
-    ("Jan–Mar", 1.00),
-    ("Apr–Jun", 1.05),   # summer holidays
+    ("Jan–Mar", 1.04),
+    ("Apr–Jun", 1.01),
     ("Jul–Sep", 0.92),   # monsoon
-    ("Oct–Dec", 1.08),   # Diwali + wedding season
+    ("Oct–Dec", 1.04),
 ]
 
-# Random events (PLACEHOLDER numbers, replace with research + sources)
+# Random events (sources in my research table)
 events = [
-    {"icon": "⛽", "name": "Jet fuel price spike",
-     "text": "Oil prices jump. Every flight costs more this quarter.",
-     "demand": 1.00, "cost": 1.08, "flights": 1.00, "cash": 0},
+    {"icon": "⛽", "name": "Jet fuel price rise",
+     "text": "A global oil shock pushes up jet fuel prices. Every flight costs more this quarter.",
+     "demand": 1.00, "cost": 1.025, "flights": 1.00, "cash": 0},       # ATF April step x IndiGo fuel share 29.6%
     {"icon": "🔧", "name": "Engine defect groundings",
      "text": "Engine inspections ground your aircraft for part of the quarter.",
-     "demand": 1.00, "cost": 1.00, "flights": 0.75, "cash": 0},
-    {"icon": "🚫", "name": "Airspace restrictions",
-     "text": "Longer routings raise costs and put some travellers off.",
-     "demand": 0.97, "cost": 1.03, "flights": 1.00, "cash": 0},
-    {"icon": "🏛️", "name": "Government support / foreign investment",
-     "text": "Your airline receives a one-time cash injection.",
-     "demand": 1.00, "cost": 1.00, "flights": 1.00, "cash": 20_000_000},
+     "demand": 1.00, "cost": 1.00, "flights": 0.75, "cash": 0},       # PLACEHOLDER: to research
+    {"icon": "⚠️", "name": "Operational disruption",
+     "text": "Crew shortages force cancellations across your schedule.",
+     "demand": 1.00, "cost": 1.00, "flights": 0.90, "cash": 0},       # DGCA Dec 2025: IndiGo 9.65% cancellations
+    {"icon": "🏛️", "name": "Government support",
+     "text": "A government relief package gives your airline a one-time cash boost.",
+     "demand": 1.00, "cost": 1.00, "flights": 1.00, "cash": 20_000_000},  # Game design choice
     {"icon": "✈️", "name": "Calm skies",
      "text": "No major disruptions this quarter.",
      "demand": 1.00, "cost": 1.00, "flights": 1.00, "cash": 0},
