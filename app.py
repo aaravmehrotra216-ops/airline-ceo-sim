@@ -30,7 +30,13 @@ flights_per_quarter = 360  # 1 A321neo x ~4 flights/day x 90 days
 # average 86.075% (DGCA Dec 2025 report, Table 1). Half the spread ÷ average.
 demand_variation = 0.06
 
+# Marketing: Sethuraman, Tellis & Briesch (2011), Journal of Marketing Research
+ad_elasticity = 0.12       # mean short-term advertising elasticity (p. 457)
+optimal_ad_share = 0.046   # optimal advertising = 4.6% of sales (Table 4)
+
 base_passengers = seats * base_load_factor
+base_quarter_revenue = base_passengers * base_fare * flights_per_quarter
+reference_ad_budget = optimal_ad_share * base_quarter_revenue   # about ₹3.3 Cr per quarter
 
 # ==================== GAME RULES (my design) ====================
 starting_cash = 100_000_000   # ₹10 crore
@@ -137,11 +143,18 @@ else:
     st.subheader(f"This quarter: {season_name}")
     st.info(f"{event['icon']} **{event['name']}**: {event['text']}")
 
+    # ---------- Player decisions ----------
     new_fare = st.slider("Set your fare (₹)", min_value=5000, max_value=15000,
                          value=base_fare, step=100)
+    ad_crore = st.slider("Marketing budget this quarter (₹ crore)", min_value=0.0, max_value=10.0,
+                         value=0.0, step=0.25)
+    ad_spend = ad_crore * 10_000_000   # crore → rupees; the slider can't go below 0
+
+    # ---------- My marketing model ----------
+    marketing_boost = (1 + ad_spend / reference_ad_budget) ** ad_elasticity   # ₹0 → exactly 1.0
 
     # ---------- My pricing model: FORECAST only ----------
-    demand = season_demand * event["demand"]
+    demand = season_demand * event["demand"] * marketing_boost
     price_change = (new_fare - base_fare) / base_fare
     passenger_change = elasticity * price_change
     forecast = base_passengers * demand * (1 + passenger_change)
@@ -152,9 +165,10 @@ else:
     flight_cost = cost_per_flight * event["cost"]
     flights = round(flights_per_quarter * event["flights"])
 
-    f1, f2 = st.columns(2)
+    f1, f2, f3 = st.columns(3)
     f1.metric("Forecast passengers per flight", f"{low}–{high} / {seats}", border=True)
-    f2.metric("Flights this quarter", flights, border=True)
+    f2.metric("Marketing boost", f"+{(marketing_boost - 1) * 100:.1f}% demand", border=True)
+    f3.metric("Flights this quarter", flights, border=True)
     st.caption("Forecasts are never exact. You'll see the real result after you fly.")
 
     if st.button("Fly this quarter ✈️"):
@@ -163,12 +177,13 @@ else:
         passengers = round(max(0, min(actual, seats)))
 
         profit_per_flight = passengers * new_fare - flight_cost
-        quarter_profit = profit_per_flight * flights + event["cash"]
+        quarter_profit = profit_per_flight * flights + event["cash"] - ad_spend
 
         st.session_state.cash += quarter_profit
         st.session_state.last = {"season": season_name, "passengers": passengers, "profit": quarter_profit}
         st.session_state.history.append(
-            {"Round": round_no, "Passengers": passengers, "Profit": quarter_profit, "Cash": st.session_state.cash})
+            {"Round": round_no, "Fare": new_fare, "Marketing": ad_spend,
+             "Passengers": passengers, "Profit": quarter_profit, "Cash": st.session_state.cash})
 
         cash = st.session_state.cash
         history = st.session_state.history
@@ -201,6 +216,6 @@ if st.session_state.history:
 if st.session_state.history:
     st.subheader("Round results")
     table = pd.DataFrame(st.session_state.history)
-    table["Cash"] = table["Cash"].apply(money)
-    table["Profit"] = table["Profit"].apply(money)
+    for col in ["Marketing", "Profit", "Cash"]:
+        table[col] = table[col].apply(money)
     st.dataframe(table, hide_index=True)
