@@ -1,3 +1,4 @@
+import json
 import random
 import pandas as pd
 import streamlit as st
@@ -17,26 +18,29 @@ def money(amount):
         return f"{sign}₹{amount:,.0f}"
 
 
-# ==================== RESEARCH INPUTS ====================
-route = "BLR-DEL"
-seats = 232                # IndiGo A321neo, all-economy
-base_fare = 9990           # avg fare from IndiGo FY26 RASK
-base_load_factor = 0.85    # rounded from IndiGo FY26 load factor 84.6%
-elasticity = -1.33         # InterVISTAS: route base -1.4 x Intra Asia 0.95
-cost_per_flight = 1972000  # IndiGo CASK 5.00 x 232 seats x 1,700 km
-flights_per_quarter = 360  # 1 A321neo x ~4 flights/day x 90 days
+# ==================== LOAD PRESET DATA (route, fleet, events) ====================
+# All researched numbers live in data.json, not in the code (Size + Durability criteria)
+with open("data.json", encoding="utf-8") as f:
+    data = json.load(f)
 
-# Demand uncertainty: IndiGo monthly load factor 2025 ranged 81.5% (Sep) to 91.7% (Feb),
-# average 86.075% (DGCA Dec 2025 report, Table 1). Half the spread ÷ average.
-demand_variation = 0.06
+route = data["route"]
+aircraft = data["aircraft"]
+seats = data["seats"]
+base_fare = data["base_fare"]
+base_load_factor = data["base_load_factor"]
+elasticity = data["elasticity"]
+flights_per_quarter = data["flights_per_quarter"]
+demand_variation = data["demand_variation"]
+ad_elasticity = data["ad_elasticity"]
+optimal_ad_share = data["optimal_ad_share"]
+seasons = data["seasons"]
+events = data["events"]
 
-# Marketing: Sethuraman, Tellis & Briesch (2011), Journal of Marketing Research
-ad_elasticity = 0.12       # mean short-term advertising elasticity (p. 457)
-optimal_ad_share = 0.046   # optimal advertising = 4.6% of sales (Table 4)
-
+# Worked out from the data, so a different route or aircraft changes them automatically
+cost_per_flight = data["cask"] * seats * data["distance_km"]   # CASK x seats x km
 base_passengers = seats * base_load_factor
 base_quarter_revenue = base_passengers * base_fare * flights_per_quarter
-reference_ad_budget = optimal_ad_share * base_quarter_revenue   # about ₹3.3 Cr per quarter
+reference_ad_budget = optimal_ad_share * base_quarter_revenue
 
 # ==================== GAME RULES (my design) ====================
 starting_cash = 100_000_000   # ₹10 crore
@@ -45,33 +49,6 @@ max_rounds = 10
 unlock_cash = 200_000_000     # 2x starting cash by round 6
 unlock_profitable_rounds = 3
 win_cash = 300_000_000        # 3x starting cash by round 10
-
-# Seasonal demand, from DGCA domestic traffic 2025 (whole market, quarter ÷ average quarter)
-seasons = [
-    ("Jan–Mar", 1.04),
-    ("Apr–Jun", 1.01),
-    ("Jul–Sep", 0.92),   # monsoon
-    ("Oct–Dec", 1.04),
-]
-
-# Random events (sources in my research table)
-events = [
-    {"icon": "⛽", "name": "Jet fuel price rise",
-     "text": "A global oil shock pushes up jet fuel prices. Every flight costs more this quarter.",
-     "demand": 1.00, "cost": 1.025, "flights": 1.00, "cash": 0},      # ATF April step 8.58% x IndiGo fuel share 29.6%
-    {"icon": "🔧", "name": "Engine defect groundings",
-     "text": "Engine inspections ground your aircraft for part of the quarter.",
-     "demand": 1.00, "cost": 1.00, "flights": 0.75, "cash": 0},       # PLACEHOLDER: to research
-    {"icon": "⚠️", "name": "Operational disruption",
-     "text": "Crew shortages force cancellations across your schedule.",
-     "demand": 1.00, "cost": 1.00, "flights": 0.90, "cash": 0},       # DGCA Dec 2025: IndiGo 9.65% cancellations
-    {"icon": "🏛️", "name": "Government support",
-     "text": "A government relief package gives your airline a one-time cash boost.",
-     "demand": 1.00, "cost": 1.00, "flights": 1.00, "cash": 20_000_000},  # Game design choice
-    {"icon": "✈️", "name": "Calm skies",
-     "text": "No major disruptions this quarter.",
-     "demand": 1.00, "cost": 1.00, "flights": 1.00, "cash": 0},
-]
 
 
 # ==================== GAME STATE ====================
@@ -89,8 +66,7 @@ if "round" not in st.session_state:
 
 # ==================== SCREEN ====================
 st.title("Airline CEO Simulation")
-st.caption(f"Route: {route}  |  Fleet: 1 × A321neo ({seats} seats)  |  {flights_per_quarter} flights per quarter")
-
+st.caption(f"Route: {route}  |  Fleet: 1 × {aircraft} ({seats} seats)  |  {flights_per_quarter} flights per quarter")
 result = st.session_state.result
 
 if result is not None:
@@ -111,7 +87,9 @@ if result is not None:
 else:
     # ---------- Playing screen ----------
     round_no = st.session_state.round
-    season_name, season_demand = seasons[(round_no - 1) % 4]
+    season = seasons[(round_no - 1) % 4]
+    season_name = season["name"]
+    season_demand = season["demand"]
     event = st.session_state.event
 
     if round_no <= normal_rounds:
