@@ -33,6 +33,7 @@ flights_per_quarter = data["flights_per_quarter"]
 demand_variation = data["demand_variation"]
 ad_elasticity = data["ad_elasticity"]
 optimal_ad_share = data["optimal_ad_share"]
+cost_shares = data["cost_shares"]
 seasons = data["seasons"]
 events = data["events"]
 
@@ -41,6 +42,10 @@ cost_per_flight = data["cask"] * seats * data["distance_km"]   # CASK x seats x 
 base_passengers = seats * base_load_factor
 base_quarter_revenue = base_passengers * base_fare * flights_per_quarter
 reference_ad_budget = optimal_ad_share * base_quarter_revenue
+
+# Split the cost per flight into my named categories (shares add to 0.999 from rounding, so scale to 1)
+share_total = sum(cost_shares.values())
+cost_split = {name: share / share_total * cost_per_flight for name, share in cost_shares.items()}
 
 # ==================== GAME RULES (my design) ====================
 starting_cash = 100_000_000   # ₹10 crore
@@ -67,6 +72,7 @@ if "round" not in st.session_state:
 # ==================== SCREEN ====================
 st.title("Airline CEO Simulation")
 st.caption(f"Route: {route}  |  Fleet: 1 × {aircraft} ({seats} seats)  |  {flights_per_quarter} flights per quarter")
+
 result = st.session_state.result
 
 if result is not None:
@@ -108,10 +114,11 @@ else:
     last = st.session_state.last
     if last is not None:
         st.subheader(f"Last quarter's result ({last['season']})")
-        r1, r2, r3 = st.columns(3)
+        r1, r2, r3, r4 = st.columns(4)
         r1.metric("Actual passengers", f"{last['passengers']} / {seats}", border=True)
-        r2.metric("Load factor", f"{last['passengers'] / seats * 100:.1f}%", border=True)
-        r3.metric("Quarter profit", money(last["profit"]), border=True)
+        r2.metric("Revenue", money(last["revenue"]), border=True)
+        r3.metric("Costs (incl. marketing)", money(last["costs"]), border=True)
+        r4.metric("Quarter profit", money(last["profit"]), border=True)
         if last["profit"] > 0:
             st.success(f"Profit of {money(last['profit'])} last quarter.")
         else:
@@ -140,7 +147,13 @@ else:
     low = round(max(0, min(forecast * (1 - demand_variation), seats)))
     high = round(max(0, min(forecast * (1 + demand_variation), seats)))
 
-    flight_cost = cost_per_flight * event["cost"]
+    # ---------- My cost model: named costs per flight ----------
+    flight_costs = {}
+    for name, amount in cost_split.items():
+        if name == "Fuel":
+            amount = amount * event["fuel"]      # fuel events hit only the fuel slice
+        flight_costs[name] = amount * event["cost"]
+    flight_cost = sum(flight_costs.values())
     flights = round(flights_per_quarter * event["flights"])
 
     f1, f2, f3 = st.columns(3)
@@ -149,19 +162,28 @@ else:
     f3.metric("Flights this quarter", flights, border=True)
     st.caption("Forecasts are never exact. You'll see the real result after you fly.")
 
+    with st.expander(f"💸 Where does the money go? Cost per flight: {money(flight_cost)}"):
+        cost_table = pd.DataFrame({"Cost per flight (₹)": flight_costs})
+        st.bar_chart(cost_table, horizontal=True)
+        st.caption("Cost shares from IndiGo's FY26 Consolidated Statement of Profit and Loss.")
+
     if st.button("Fly this quarter ✈️"):
         # Actual demand lands somewhere inside the forecast range
         actual = forecast * random.uniform(1 - demand_variation, 1 + demand_variation)
         passengers = round(max(0, min(actual, seats)))
 
-        profit_per_flight = passengers * new_fare - flight_cost
-        quarter_profit = profit_per_flight * flights + event["cash"] - ad_spend
+        revenue = passengers * new_fare * flights
+        costs = flight_cost * flights + ad_spend
+        support = event["cash"]
+        quarter_profit = revenue - costs + support
 
         st.session_state.cash += quarter_profit
-        st.session_state.last = {"season": season_name, "passengers": passengers, "profit": quarter_profit}
+        st.session_state.last = {"season": season_name, "passengers": passengers,
+                                 "revenue": revenue, "costs": costs, "profit": quarter_profit}
         st.session_state.history.append(
-            {"Round": round_no, "Fare": new_fare, "Marketing": ad_spend,
-             "Passengers": passengers, "Profit": quarter_profit, "Cash": st.session_state.cash})
+            {"Round": round_no, "Fare": new_fare, "Marketing": ad_spend, "Passengers": passengers,
+             "Revenue": revenue, "Costs": costs, "Support": support,
+             "Profit": quarter_profit, "Cash": st.session_state.cash})
 
         cash = st.session_state.cash
         history = st.session_state.history
@@ -194,6 +216,6 @@ if st.session_state.history:
 if st.session_state.history:
     st.subheader("Round results")
     table = pd.DataFrame(st.session_state.history)
-    for col in ["Marketing", "Profit", "Cash"]:
+    for col in ["Marketing", "Revenue", "Costs", "Support", "Profit", "Cash"]:
         table[col] = table[col].apply(money)
     st.dataframe(table, hide_index=True)
