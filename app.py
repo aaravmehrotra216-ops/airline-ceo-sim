@@ -1,4 +1,5 @@
 import json
+import math
 import random
 import pandas as pd
 import streamlit as st
@@ -64,68 +65,464 @@ unlock_cash = 180_000_000     # MY CHOICE: based on 3 playtests (₹14.51 / 17.2
 unlock_profitable_rounds = 3
 win_cash = 270_000_000        # MY CHOICE: the same step up again for the bonus rounds
 
-# ==================== LOOK & FEEL: fonts, airport styling, gentle animations ====================
+# ==================== ARTWORK: simple one-colour line drawings ====================
+PLANE_SVG = ('<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5'
+             'S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>')
+
+# Intro horizon: control tower, curved terminal roof, temple tower, trees
+SKYLINE_SVG = ('<svg viewBox="0 0 1200 160" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg">'
+               '<path d="M0 150 H1200"/>'
+               '<path d="M170 150 V62 H190 V150 M155 62 H205 L197 40 H163 Z M180 40 V18 M172 22 H188"/>'
+               '<path d="M290 150 V112 Q500 66 710 112 V150 M330 150 V118 M380 150 V108 M430 150 V101 M480 150 V97'
+               ' M530 150 V97 M580 150 V100 M630 150 V105 M680 150 V112"/>'
+               '<path d="M780 150 L790 112 H850 L860 150 M795 112 L802 86 H838 L845 112 M806 86 L811 66 H829 L834 86'
+               ' M814 66 L820 48 L826 66 M820 48 V38"/>'
+               '<path d="M930 150 V122 M930 122 m-16 0 a16 16 0 1 0 32 0 a16 16 0 1 0 -32 0'
+               ' M975 150 V128 M975 128 m-12 0 a12 12 0 1 0 24 0 a12 12 0 1 0 -24 0"/>'
+               '<path d="M1040 150 V96 H1110 V150 M1050 96 V86 H1100 V96 M1062 86 Q1075 66 1088 86"/>'
+               '</svg>')
+
+TOWER_SVG = ('<svg viewBox="0 0 120 230" xmlns="http://www.w3.org/2000/svg">'
+             '<path d="M50 225 V80 H70 V225 M30 225 H90 M35 80 H85 L78 52 H42 Z M42 66 H78 M60 52 V20 M52 26 H68"/>'
+             '<path d="M50 120 H70 M50 160 H70 M50 200 H70"/></svg>')
+
+# Hanging bells and leaves, in the spirit of Indian airport art installations
+BELLS_SVG = ('<svg viewBox="0 0 320 120" xmlns="http://www.w3.org/2000/svg"><path d="M0 4 H320"/>'
+             '<path d="M30 4 V50 M22 50 Q30 34 38 50 Z M30 50 V56"/>'
+             '<path d="M80 4 V78 M72 78 Q80 62 88 78 Z M80 78 V84"/>'
+             '<path d="M130 4 V36 M130 36 q-10 8 0 22 q10 -14 0 -22"/>'
+             '<path d="M180 4 V92 M172 92 Q180 76 188 92 Z M180 92 V98"/>'
+             '<path d="M230 4 V58 M230 58 q-10 8 0 22 q10 -14 0 -22"/>'
+             '<path d="M280 4 V70 M272 70 Q280 54 288 70 Z M280 70 V76"/></svg>')
+
+# Gate window with an aircraft tail outside
+WINDOW_SVG = ('<svg viewBox="0 0 400 170" xmlns="http://www.w3.org/2000/svg">'
+              '<path d="M10 160 V20 Q200 0 390 20 V160 Z M140 12 V160 M260 12 V160 M10 120 H390"/>'
+              '<path d="M150 120 L205 40 H235 L225 120 Z M205 40 L196 52 M160 120 H300"/></svg>')
+
+# Delhi: Qutub Minar, India Gate, a dome
+DELHI_SVG = ('<svg viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg"><path d="M0 145 H320"/>'
+             '<path d="M40 145 L52 20 H62 L74 145 M44 110 H70 M47 75 H67 M50 45 H64"/>'
+             '<path d="M110 145 V70 H200 V145 H175 V110 Q155 85 135 110 V145 Z M104 70 H206 M110 62 H200 V70'
+             ' M140 62 V52 H170 V62"/>'
+             '<path d="M240 145 V110 H300 V145 M244 110 Q270 70 296 110 M270 78 V68"/></svg>')
+
+INDIA_GATE_SVG = ('<svg viewBox="0 0 200 170" xmlns="http://www.w3.org/2000/svg">'
+                  '<path d="M20 165 V50 H180 V165 H128 V100 Q100 64 72 100 V165 Z M12 50 H188 M18 40 H182 V50'
+                  ' M72 40 V28 H128 V40 M90 28 Q100 14 110 28 M10 165 H190"/></svg>')
+
+# Runway at dusk for the end screen
+DUSK_SVG = ('<svg viewBox="0 0 1200 160" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">'
+            '<circle cx="900" cy="78" r="34" fill="rgba(255,201,64,0.55)" stroke="none"/>'
+            '<path d="M0 80 H1200" stroke="rgba(255,255,255,0.35)"/>'
+            '<path d="M560 160 L594 80 H606 L640 160 Z" fill="rgba(11,31,68,0.45)" stroke="none"/>'
+            '<path d="M600 88 V96 M600 104 V114 M600 124 V138 M600 148 V160" stroke="rgba(255,201,64,0.8)"/></svg>')
+
+
+def art(svg, css_class):
+    return f'<div class="art {css_class}">{svg}</div>'
+
+
+# ==================== LOOK & FEEL: fonts, airport styling, animations ====================
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;600;700&family=Share+Tech+Mono&display=swap');
 html, body, p, li, label, input, [data-testid="stMetricValue"], [data-testid="stMetricLabel"], [data-testid="stCaptionContainer"] {font-family:'Inter',sans-serif;}
 h1, h2, h3 {font-family:'Barlow Condensed',sans-serif !important; letter-spacing:1px;}
+
+/* Soft sky background instead of flat white */
+.stApp {background:linear-gradient(180deg,#E4EDFF 0%,#F4F8FF 35%,#FFFFFF 70%);}
+header[data-testid="stHeader"] {background:transparent;}
+.block-container, [data-testid="stMainBlockContainer"] {padding-top:2.2rem;}
+
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+@keyframes veil{from{opacity:1;}to{opacity:0;visibility:hidden;}}
 @keyframes blink{50%{opacity:0.25;}}
-.board,.pa,.pass{animation:fadeUp 0.7s ease-out;}
-.board{background:#0B1F44;color:#FFC940;font-family:'Share Tech Mono',monospace;padding:20px 24px;border-radius:12px;letter-spacing:2px;}
-.board .cols{display:flex;flex-wrap:wrap;gap:22px;justify-content:space-between;}
-.board .label{color:#8FA8D8;font-size:0.8rem;}
-.board .value{font-size:1.45rem;}
-.board .notices{margin-top:14px;padding-top:12px;border-top:1px solid #23396B;display:flex;gap:28px;flex-wrap:wrap;font-size:1.05rem;}
-.board .alert{animation:blink 0.6s steps(2) 3;}
+@keyframes flipin{0%{transform:perspective(300px) rotateX(90deg);opacity:0;}60%{transform:perspective(300px) rotateX(-20deg);opacity:1;}100%{transform:perspective(300px) rotateX(0);}}
+@keyframes takeoff{0%{transform:translate(0,0) rotate(90deg);}45%{transform:translate(45vw,0) rotate(90deg);}100%{transform:translate(110vw,-220px) rotate(72deg);}}
+@keyframes drift{from{transform:translateX(30vw);}to{transform:translateX(-80vw);}}
+@keyframes cruise{from{left:0%;}to{left:100%;}}
+@keyframes stamp{0%{opacity:0;transform:rotate(-12deg) scale(2.6);}100%{opacity:0.9;transform:rotate(-12deg) scale(1);}}
+@keyframes pop{from{transform:scale(0);}to{transform:scale(1);}}
+
+/* Fade between screens: each new screen starts under a sky-coloured veil */
+.veil{position:fixed;inset:0;background:#E4EDFF;z-index:999990;pointer-events:none;animation:veil 0.5s ease-out forwards;}
+
+/* Artwork: faint, static, one colour */
+.art svg{width:100%;height:auto;fill:none;stroke:#1E4FD8;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.art{opacity:0.16;}
+.art.tower{max-width:120px;margin:18px auto 0;}
+.art.bells{max-width:320px;margin:0 auto 6px;}
+.art.window{max-width:420px;margin:22px auto 0;}
+.art.gate-ig{max-width:220px;margin:16px 0 0 auto;}
+
+/* Top bar: brand + journey tracker */
+.topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:22px;animation:fadeUp 0.5s ease-out;}
+.brand{display:flex;align-items:center;gap:10px;}
+.brand svg{width:30px;height:30px;fill:#0B1F44;transform:rotate(45deg);}
+.brand .name{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.9rem;letter-spacing:2px;color:#0B1F44;}
+.brand .sub{color:#6B7A99;font-size:0.85rem;margin-left:4px;}
+.journey{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:'Share Tech Mono',monospace;font-size:0.8rem;letter-spacing:2px;color:#A9B6D3;}
+.journey .done{color:#1E4FD8;}
+.journey .now{color:#FFFFFF;background:#1E4FD8;padding:4px 12px;border-radius:20px;}
+.journey .sep{width:18px;height:1px;background:#C9D6F2;}
+
+/* Intro scene (full screen) */
+.intro{min-height:calc(100vh - 170px);display:flex;flex-direction:column;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#0B1F44 0%,#1E4FD8 62%,#7FB2FF 100%);color:#FFFFFF;}
+.sky{flex:1;min-height:240px;position:relative;}
+.cloud{position:absolute;background:rgba(255,255,255,0.18);border-radius:40px;height:18px;animation:drift 16s linear infinite;}
+.c1{top:50px;left:60%;width:140px;}
+.c2{top:110px;left:20%;width:90px;animation-duration:22s;}
+.c3{top:170px;left:78%;width:70px;animation-duration:26s;}
+.skyline{position:absolute;left:0;right:0;bottom:0;}
+.skyline svg{width:100%;height:auto;display:block;fill:none;stroke:rgba(255,255,255,0.35);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.jet{position:absolute;bottom:14px;left:-60px;width:56px;height:56px;animation:takeoff 3.2s ease-in 0.3s forwards;z-index:2;}
+.jet svg{width:100%;height:100%;fill:#FFFFFF;}
+.lines{padding:18px 32px 4px;}
+.lines div, .rules div{opacity:0;animation:fadeUp 0.8s ease-out forwards;}
+.lines .l1{font-family:'Share Tech Mono',monospace;letter-spacing:3px;font-size:0.85rem;color:#FFC940;animation-delay:1.2s;}
+.lines .l2{font-family:'Barlow Condensed',sans-serif;font-size:3.2rem;font-weight:800;letter-spacing:1px;animation-delay:2.0s;}
+.lines .l3{font-size:1.1rem;color:#EAF0FF;animation-delay:2.7s;}
+.rules{padding:8px 32px 30px;color:#FFFFFF;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;}
+.rules div{background:rgba(255,255,255,0.10);border-radius:12px;padding:12px 14px;}
+.rules div:nth-child(1){animation-delay:3.3s;}
+.rules div:nth-child(2){animation-delay:3.6s;}
+.rules div:nth-child(3){animation-delay:3.9s;}
+
+/* Departures board */
+.board,.pa,.pass,.cabin,.goal,.lastq,.flight,.dusk,.report{animation:fadeUp 0.7s ease-out;}
+.board{background:#0B1F44;color:#FFC940;font-family:'Share Tech Mono',monospace;padding:18px 22px;border-radius:14px;letter-spacing:2px;}
+.board .head{color:#8FA8D8;font-size:0.85rem;margin-bottom:10px;}
+.dep{display:grid;grid-template-columns:1fr 1.1fr 0.9fr 1.6fr;gap:10px;padding:10px 10px;border-bottom:1px solid #1C3366;font-size:1.3rem;}
+.dep.labels{font-size:0.78rem;color:#8FA8D8;border-bottom:1px solid #23396B;padding-top:2px;}
+.dep.mine{background:#13295A;border-radius:8px;}
+.dep.rival{opacity:0;animation:fadeUp 0.5s ease-out forwards;color:#C9D6F2;font-size:1.05rem;}
+.board .notices{margin-top:14px;display:flex;gap:28px;flex-wrap:wrap;font-size:1.05rem;}
+.flip span{display:inline-block;animation:flipin 0.45s ease-out both;}
+.board .alert{animation:blink 0.6s steps(2) 1.4s 3;}
+
+/* Goal tracker */
+.goal{background:#FFFFFF;border:1px solid #C9D6F2;border-radius:14px;padding:16px 18px;color:#0B1F44;}
+.goal .label{font-family:'Share Tech Mono',monospace;font-size:0.75rem;letter-spacing:2px;color:#6B7A99;}
+.goal .big{font-family:'Barlow Condensed',sans-serif;font-size:2.3rem;font-weight:800;line-height:1.1;}
+.goal .bar{height:8px;background:#E3E9F7;border-radius:4px;margin:8px 0 4px;}
+.goal .bar span{display:block;height:100%;background:#1E4FD8;border-radius:4px;}
+.goal .small{font-size:0.85rem;color:#4A5A7A;}
+.goal .dots{margin:6px 0 2px;}
+.goal .dots span{display:inline-block;width:13px;height:13px;border-radius:50%;border:2px solid #1E4FD8;margin-right:6px;}
+.goal .dots span.on{background:#1E4FD8;}
+.goal .dots.red span{border-color:#D62828;}
+.goal .dots.red span.on{background:#D62828;}
+.goal hr{border:none;border-top:1px solid #E3E9F7;margin:12px 0;}
+
+/* Gate */
 .pa{background:#EAF0FF;border-left:6px solid #1E4FD8;padding:16px 20px;border-radius:10px;font-size:1.05rem;color:#0B1F44;font-family:'Inter',sans-serif;}
 .pa .tag{color:#1E4FD8;font-weight:700;letter-spacing:2px;font-size:0.75rem;}
 .pa .extra{margin-top:8px;}
-.pass{border:2px dashed #1E4FD8;border-radius:16px;padding:20px 24px;background:#FFFFFF;color:#0B1F44;font-family:'Inter',sans-serif;}
-.pass .top{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;color:#1E4FD8;font-weight:700;letter-spacing:2px;font-size:0.85rem;}
+.lastq{background:#FFFFFF;border:1px solid #C9D6F2;border-radius:10px;padding:10px 14px;font-size:0.92rem;color:#0B1F44;margin-bottom:12px;}
+.lastq b{font-family:'Share Tech Mono',monospace;letter-spacing:2px;font-size:0.75rem;color:#6B7A99;font-weight:400;}
+
+/* In flight */
+@keyframes overlayout{to{opacity:0;visibility:hidden;}}
+.flight-overlay{position:fixed;inset:0;z-index:999991;background:linear-gradient(180deg,#E4EDFF 0%,#FFFFFF 100%);display:flex;align-items:center;justify-content:center;padding:40px;animation:overlayout 0.6s ease-in 3.0s forwards;}
+.flight-overlay .flight{width:min(1100px,100%);}
+.flight{position:relative;overflow:hidden;background:#0B1F44;color:#FFFFFF;border-radius:16px;padding:44px 32px 150px;}
+.flight .row{display:flex;align-items:center;gap:18px;position:relative;z-index:2;}
+.flight .code{font-family:'Barlow Condensed',sans-serif;font-size:3rem;font-weight:800;letter-spacing:3px;}
+.flight .track{flex:1;position:relative;height:44px;}
+.flight .dash{position:absolute;top:50%;left:0;right:0;border-top:2px dashed #8FA8D8;}
+.flight .mini{position:absolute;top:50%;left:0;width:38px;height:38px;transform:translate(-50%,-50%) rotate(90deg);animation:cruise 2.6s ease-in-out forwards;}
+.flight .mini svg{width:100%;height:100%;fill:#FFC940;}
+.flight .status{margin-top:20px;font-family:'Share Tech Mono',monospace;letter-spacing:3px;color:#FFC940;position:relative;z-index:2;}
+.flight .sub{margin-top:6px;color:#8FA8D8;position:relative;z-index:2;}
+.flight .city{position:absolute;bottom:0;width:300px;}
+.flight .city svg{width:100%;height:auto;display:block;fill:none;stroke:rgba(255,255,255,0.22);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.flight .city.left{left:24px;width:90px;}
+.flight .city.right{right:24px;}
+
+/* Boarding pass + stamp + arrows */
+.pass{position:relative;border:2px dashed #1E4FD8;border-radius:16px;padding:20px 24px;background:#FFFFFF;color:#0B1F44;font-family:'Inter',sans-serif;}
+.pass .top{color:#1E4FD8;font-weight:700;letter-spacing:2px;font-size:0.85rem;font-family:'Share Tech Mono',monospace;}
 .pass .route{font-family:'Barlow Condensed',sans-serif;font-size:2.6rem;font-weight:800;margin:4px 0;letter-spacing:3px;}
 .pass .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:14px;}
-.pass .label{color:#6B7A99;font-size:0.75rem;letter-spacing:1px;}
+.pass .label{color:#6B7A99;font-size:0.75rem;letter-spacing:1px;font-family:'Share Tech Mono',monospace;}
 .pass .value{font-size:1.15rem;font-weight:700;}
+.pass .delta{display:block;font-size:0.8rem;font-weight:600;margin-top:2px;}
+.pass .note{margin-top:10px;font-size:0.75rem;color:#6B7A99;}
+.stamp{position:absolute;top:52px;right:28px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:2.3rem;letter-spacing:4px;border:4px solid;border-radius:8px;padding:0 14px;opacity:0;animation:stamp 0.35s cubic-bezier(.2,1.6,.4,1) 3.9s forwards;}
+
+/* Seat maps */
+.cabin{display:inline-block;max-width:100%;overflow-x:auto;background:#FFFFFF;border:2px solid #C9D6F2;border-radius:70px 18px 18px 70px;padding:14px 20px 14px 44px;}
+.seats{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,11px);grid-auto-columns:11px;gap:3px;}
+.cabin.small{border-radius:40px 12px 12px 40px;padding:8px 12px 8px 26px;}
+.cabin.small .seats{grid-template-rows:repeat(7,7px);grid-auto-columns:7px;gap:2px;}
+.seat{border-radius:3px;background:#E3E9F7;}
+.cabin.small .seat{border-radius:2px;}
+.seat.on{background:#1E4FD8;}
+.seat.pop{animation:pop 0.25s ease-out both;}
+.seat.maybe{background:#9DB5EE;}
+.gap{background:transparent;}
+
+/* End screen */
+.dusk{position:relative;overflow:hidden;border-radius:16px;background:linear-gradient(180deg,#0B1F44 0%,#5B3E8C 55%,#F08A4B 100%);color:#FFFFFF;padding:28px 30px 120px;}
+.dusk .label{font-family:'Share Tech Mono',monospace;letter-spacing:3px;font-size:0.8rem;color:#FFC940;}
+.dusk .big{font-family:'Barlow Condensed',sans-serif;font-size:3.4rem;font-weight:800;}
+.dusk .msg{font-size:1.1rem;color:#EAF0FF;}
+.dusk .ground{position:absolute;left:0;right:0;bottom:0;}
+.dusk .ground svg{width:100%;height:110px;display:block;}
+.report{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:16px;}
+.report > div{background:#FFFFFF;border:1px solid #C9D6F2;border-radius:12px;padding:12px 14px;color:#0B1F44;}
+.report .label{font-family:'Share Tech Mono',monospace;font-size:0.72rem;letter-spacing:2px;color:#6B7A99;}
+.report .value{font-size:1.2rem;font-weight:700;margin-top:2px;}
+.lesson{margin-top:14px;background:#EAF0FF;border-left:6px solid #1E4FD8;border-radius:10px;padding:14px 18px;color:#0B1F44;}
 </style>""", unsafe_allow_html=True)
 
 
-def board_html(cells, notices):
-    # Departures board: main cells (label, value, colour, blink) + extra notices (text, colour, blink)
-    parts = ['<div class="board"><div class="cols">']
-    for label, value, colour, blink in cells:
-        css = "value alert" if blink else "value"
-        parts.append(f'<div><div class="label">{label}</div><div class="{css}" style="color:{colour}">{value}</div></div>')
-    parts.append('</div>')
+# ==================== SCREEN PIECES ====================
+def veil():
+    # A new key each screen makes the veil play again, so every screen fades in
+    key = f"{st.session_state.phase}-{st.session_state.round}-{st.session_state.result}"
+    st.markdown(f'<div class="veil" data-k="{key}"></div>', unsafe_allow_html=True)
+
+
+def topbar(step):
+    # Brand on the left, journey tracker on the right (step: 1 Departures ... 4 Arrivals, 5 all done)
+    names = ["TERMINAL", "DEPARTURES", "GATE", "IN FLIGHT", "ARRIVALS"]
+    parts = [f'<div class="topbar"><div class="brand">{PLANE_SVG}<span class="name">MAHAL AIRWAYS</span>'
+             '<span class="sub">Airline CEO Simulation</span></div><div class="journey">']
+    for i, name in enumerate(names):
+        css = "done" if i < step else ("now" if i == step else "")
+        if i > 0:
+            parts.append('<span class="sep"></span>')
+        parts.append(f'<span class="{css}">{name}</span>')
+    parts.append('</div></div>')
+    st.markdown("".join(parts), unsafe_allow_html=True)
+
+
+def flip_text(text, start_ms):
+    # Each character flips in one after another, like a split-flap board
+    out = []
+    for j, ch in enumerate(text):
+        shown = "&nbsp;" if ch == " " else ch
+        out.append(f'<span style="animation-delay:{start_ms + j * 35}ms">{shown}</span>')
+    return "".join(out)
+
+
+def rival_flights(event, fog_on):
+    # Fictional rival flights so the board feels like a real airport; they react to the same events
+    rivals = [["SL 204", "BOM", "06:10", "ON TIME", "#3DDC84"],
+              ["VR 318", destination, "06:35", "ON TIME", "#3DDC84"],
+              ["AQ 512", "MAA", "07:05", "ON TIME", "#3DDC84"],
+              ["SL 611", "CCU", "07:40", "ON TIME", "#3DDC84"]]
+    rivals = [r for r in rivals if r[1] != origin][:3]
+    for r in rivals:
+        if r[1] == destination and fog_on:
+            r[3], r[4] = "FOG DELAY", "#FFB020"
+        elif r[1] == destination and event["name"] == "Rival price war":
+            r[3], r[4] = "SALE FARE", "#FF5A5A"
+    if event["name"] == "Operational disruption":
+        rivals[-1][3], rivals[-1][4] = "CANCELLED", "#FF5A5A"
+    elif event["name"] == "Engine defect groundings":
+        rivals[-1][3], rivals[-1][4] = "DELAYED", "#FFB020"
+    return rivals
+
+
+def board_html(round_no, limit, bonus, season_name, event, fog_on, support_on):
+    # Departures board: my flight on top (flips in), rival flights below, notices at the bottom
+    alert = event["status"] != "ON TIME"
+    head = f"DEPARTURES · {origin} · {season_name.upper()} · ROUND {round_no}/{limit}{' · BONUS' if bonus else ''}"
+    parts = [f'<div class="board"><div class="head">{head}</div>',
+             '<div class="dep labels"><span>FLIGHT</span><span>TO</span><span>TIME</span><span>STATUS</span></div>',
+             '<div class="dep mine">',
+             f'<span class="flip">{flip_text(f"MA{100 + round_no}", 0)}</span>',
+             f'<span class="flip">{flip_text(destination, 150)}</span>',
+             f'<span class="flip">{flip_text("05:40", 300)}</span>',
+             f'<span class="flip{" alert" if alert else ""}" style="color:{event["status_color"]}">'
+             f'{flip_text(event["status"], 450)}</span></div>']
+    for i, (code, to, dep_time, status, colour) in enumerate(rival_flights(event, fog_on)):
+        parts.append(f'<div class="dep rival" style="animation-delay:{0.9 + i * 0.15}s"><span>{code}</span>'
+                     f'<span>{to}</span><span>{dep_time}</span><span style="color:{colour}">{status}</span></div>')
+    notices = []
+    if fog_on:
+        notices.append(f'<span class="flip alert" style="color:#FFB020">{flip_text(fog["status"], 1200)}</span>')
+    if support_on:
+        notices.append(f'<span class="flip alert" style="color:#7FB2FF">'
+                       f'{flip_text("GOVT SUPPORT: " + money(support_rule["cash"]), 1200)}</span>')
     if notices:
-        parts.append('<div class="notices">')
-        for text, colour, blink in notices:
-            css = "alert" if blink else ""
-            parts.append(f'<div class="{css}" style="color:{colour}">{text}</div>')
-        parts.append('</div>')
+        parts.append(f'<div class="notices">{"".join(notices)}</div>')
     parts.append('</div>')
     return "".join(parts)
 
 
-def pass_html(last):
-    # Boarding pass showing last quarter's result
+def goal_html(round_no, limit, bonus):
+    # Shows what the player is aiming for, including the "3 profitable quarters" rule
+    cash = st.session_state.cash
+    history = st.session_state.history
+    target = win_cash if bonus else unlock_cash
+    by_round = max_rounds if bonus else normal_rounds
+    progress = max(0, min(1, cash / target)) * 100
+    parts = ['<div class="goal">',
+             '<div class="label">CASH</div>',
+             f'<div class="big">{money(cash)}</div>',
+             f'<div class="bar"><span style="width:{progress:.0f}%"></span></div>',
+             f'<div class="small">Target: <b>{money(target)}</b> by round {by_round}</div><hr>']
+    if not bonus:
+        profitable = sum(1 for row in history if row["Profit"] > 0)
+        dots = "".join(f'<span class="{"on" if i < profitable else ""}"></span>' for i in range(unlock_profitable_rounds))
+        parts.append(f'<div class="label">PROFITABLE QUARTERS</div><div class="dots">{dots}</div>'
+                     f'<div class="small">{min(profitable, unlock_profitable_rounds)} of {unlock_profitable_rounds} needed '
+                     f'to unlock the bonus rounds</div>')
+    else:
+        losing = sum(1 for row in history if row["Round"] > normal_rounds and row["Profit"] <= 0)
+        dots = f'<span class="{"on" if losing >= 1 else ""}"></span>'
+        parts.append(f'<div class="label">LOSING BONUS QUARTERS</div><div class="dots red">{dots}</div>'
+                     f'<div class="small">{losing} used of 1 allowed</div>')
+    parts.append(f'<hr><div class="label">QUARTERS FLOWN</div><div class="small">{round_no - 1} of {limit}</div></div>')
+    return "".join(parts)
+
+
+def intro_html():
+    # Opening scene: plane takes off over the airport, greeting appears line by line, then the rules
+    return ('<div class="intro"><div class="sky"><div class="cloud c1"></div><div class="cloud c2"></div>'
+            f'<div class="cloud c3"></div><div class="skyline">{SKYLINE_SVG}</div>'
+            f'<div class="jet">{PLANE_SVG}</div></div>'
+            '<div class="lines">'
+            f'<div class="l1">{origin} · GATE A1 · 05:40 · FLIGHT MA101</div>'
+            '<div class="l2">Welcome aboard, CEO.</div>'
+            f'<div class="l3">Mahal Airways has one {aircraft}, one route ({origin} to {destination}) '
+            f'and {money(starting_cash)} in the bank. The rest is up to you.</div></div>'
+            '<div class="rules">'
+            '<div><b>Each round is one quarter.</b> Read the departures board, listen to your captain, '
+            'then set your fare and marketing budget.</div>'
+            '<div><b>Forecasts are never exact.</b> You only see the real result after you land.</div>'
+            f'<div><b>Reach {money(unlock_cash)} by round 6</b> to unlock bonus rounds. '
+            f'<b>Reach {money(win_cash)} by round 10</b> to win.</div>'
+            '</div></div>')
+
+
+def flight_html(round_no):
+    # Full-screen in-flight scene that covers arrivals for 3 seconds, then fades away
+    return ('<div class="flight-overlay"><div class="flight"><div class="row">'
+            f'<div class="code">{origin}</div>'
+            f'<div class="track"><div class="dash"></div><div class="mini">{PLANE_SVG}</div></div>'
+            f'<div class="code">{destination}</div></div>'
+            f'<div class="status">IN FLIGHT · MA{100 + round_no} · CRUISING AT 37,000 FT</div>'
+            '<div class="sub">Counting passengers and adding up the quarter...</div>'
+            f'<div class="city left">{TOWER_SVG}</div><div class="city right">{DELHI_SVG}</div></div></div>')
+
+
+def delta_html(now, before, good_when_up=True, as_money=True):
+    # Up/down arrow compared with last quarter
+    diff = now - before
+    if abs(diff) < 1:
+        return '<span class="delta" style="color:#6B7A99">no change</span>'
+    up = diff > 0
+    colour = "#1B8A3A" if up == good_when_up else "#D62828"
+    text = money(abs(diff)) if as_money else f"{abs(diff):,.0f}"
+    return f'<span class="delta" style="color:{colour}">{"▲" if up else "▼"} {text}</span>'
+
+
+def pass_html(last, prev):
+    # Boarding pass with a PROFIT / LOSS stamp and arrows compared with last quarter
     profit_colour = "#1B8A3A" if last["profit"] > 0 else "#D62828"
     verdict = "PROFIT" if last["profit"] > 0 else "LOSS"
-    items = [("QUARTER", last["season"]),
-             ("PASSENGERS / FLIGHT", f"{last['passengers']}/{seats}"),
-             ("REVENUE", money(last["revenue"])),
-             ("COSTS (INCL. MARKETING)", money(last["costs"])),
-             ("SUPPORT", money(last["support_cash"])),
-             ("CASH NOW", money(last["cash"]))]
+
+    def arrow(key, history_key, good_when_up=True, as_money=True):
+        return delta_html(last[key], prev[history_key], good_when_up, as_money) if prev else ""
+
+    items = [("QUARTER", last["season"], ""),
+             ("PASSENGERS / FLIGHT", f"{last['passengers']}/{seats}", arrow("passengers", "Passengers", True, False)),
+             ("REVENUE", money(last["revenue"]), arrow("revenue", "Revenue")),
+             ("COSTS (INCL. MARKETING)", money(last["costs"]), arrow("costs", "Costs", good_when_up=False)),
+             ("SUPPORT", money(last["support_cash"]), ""),
+             ("CASH NOW", money(last["cash"]), "")]
     parts = ['<div class="pass">',
-             f'<div class="top"><span>MAHAL AIRWAYS · BOARDING PASS · FLIGHT MA{100 + last["round"]}</span>'
-             f'<span style="color:{profit_colour}">{verdict}</span></div>',
+             f'<div class="stamp" style="color:{profit_colour};border-color:{profit_colour}">{verdict}</div>',
+             f'<div class="top">MAHAL AIRWAYS · BOARDING PASS · FLIGHT MA{100 + last["round"]}</div>',
              f'<div class="route">{origin} → {destination}</div>',
-             f'<div class="label">QUARTER PROFIT</div><div class="value" style="font-size:1.8rem;color:{profit_colour}">{money(last["profit"])}</div>',
+             f'<div class="label">QUARTER PROFIT</div><div class="value" style="font-size:1.8rem;color:{profit_colour}">'
+             f'{money(last["profit"])}</div>{arrow("profit", "Profit")}',
              '<div class="grid">']
-    for label, value in items:
-        parts.append(f'<div><div class="label">{label}</div><div class="value">{value}</div></div>')
+    for label, value, change in items:
+        parts.append(f'<div><div class="label">{label}</div><div class="value">{value}</div>{change}</div>')
+    parts.append('</div>')
+    if prev:
+        parts.append('<div class="note">Arrows compare with last quarter.</div>')
+    parts.append('</div>')
+    return "".join(parts)
+
+
+def seat_map_html(filled, maybe_to=0, small=False):
+    # Mini cabin: 6 seats per row (3 + aisle + 3), filled front to back
+    rows = math.ceil(seats / 6)
+    parts = [f'<div class="cabin{" small" if small else ""}"><div class="seats">']
+    for r in range(rows):
+        for position in range(7):
+            if position == 3:
+                parts.append('<span class="gap"></span>')     # the aisle
+                continue
+            n = r * 6 + (position if position < 3 else position - 1)
+            if n >= seats:
+                parts.append('<span class="gap"></span>')     # no seat here (last row)
+            elif n < filled:
+                if small:
+                    parts.append('<span class="seat on"></span>')
+                else:
+                    parts.append(f'<span class="seat on pop" style="animation-delay:{3300 + n * 4}ms"></span>')
+            elif n < maybe_to:
+                parts.append('<span class="seat maybe"></span>')
+            else:
+                parts.append('<span class="seat"></span>')
     parts.append('</div></div>')
+    return "".join(parts)
+
+
+def dusk_html(result):
+    messages = {"bankrupt": "Mahal Airways ran out of cash and can no longer operate.",
+                "survived": "You survived 6 rounds, but didn't grow enough to unlock the bonus rounds.",
+                "bonus_finish": "You made it through the bonus rounds, but missed the ultimate prize.",
+                "ultimate": f"Ultimate victory! 10 rounds, {money(win_cash)}+, and no more than one losing bonus quarter."}
+    titles = {"bankrupt": "BANKRUPT", "survived": "LANDED", "bonus_finish": "LANDED", "ultimate": "ULTIMATE VICTORY"}
+    return ('<div class="dusk">'
+            f'<div class="label">FINAL ARRIVAL · {titles[result]}</div>'
+            f'<div class="big">{money(st.session_state.cash)}</div>'
+            f'<div class="msg">{messages[result]}</div>'
+            f'<div class="ground">{DUSK_SVG}</div></div>')
+
+
+def report_html():
+    # "Annual report": the whole game in a few numbers, plus one lesson
+    history = st.session_state.history
+    best = max(history, key=lambda row: row["Profit"])
+    worst = min(history, key=lambda row: row["Profit"])
+    total_pax = sum(row["Passengers"] * row["Flights"] for row in history)
+    avg_fill = sum(row["Passengers"] for row in history) / len(history) / seats
+    profitable = [row for row in history if row["Profit"] > 0]
+    losing = [row for row in history if row["Profit"] <= 0]
+    cells = [("QUARTERS FLOWN", str(len(history))),
+             ("PROFITABLE QUARTERS", f"{len(profitable)} of {len(history)}"),
+             ("BEST QUARTER", f"Round {best['Round']}: {money(best['Profit'])}"),
+             ("WORST QUARTER", f"Round {worst['Round']}: {money(worst['Profit'])}"),
+             ("AVERAGE SEATS FILLED", f"{avg_fill:.0%}"),
+             ("PASSENGERS CARRIED", f"{total_pax:,}")]
+    parts = ['<div class="report">']
+    for label, value in cells:
+        parts.append(f'<div><div class="label">{label}</div><div class="value">{value}</div></div>')
+    parts.append('</div>')
+    # One lesson, worked out from the player's own flight log
+    full_plane_fare = cost_per_flight / seats   # lowest fare that pays for a completely full flight
+    lesson = None
+    if profitable and losing:
+        win_pax = sum(row["Passengers"] for row in profitable) / len(profitable)
+        lose_pax = sum(row["Passengers"] for row in losing) / len(losing)
+        if win_pax > lose_pax:
+            lesson = (f"Your profitable quarters averaged {win_pax:.0f} passengers per flight; your losing quarters "
+                      f"averaged {lose_pax:.0f}. Every flight costs {money(cost_per_flight)} to fly, full or empty.")
+    cheap = [row for row in losing if row["Fare"] < full_plane_fare]
+    if lesson is None and cheap:
+        lesson = (f"Even a completely full plane only pays for itself if the fare is at least ₹{full_plane_fare:,.0f} "
+                  f"({money(cost_per_flight)} per flight ÷ {seats} seats). Losing quarters priced below that: {len(cheap)}.")
+    if lesson:
+        parts.append(f'<div class="lesson"><b>Lesson from your flight log:</b> {lesson}</div>')
     return "".join(parts)
 
 
@@ -247,25 +644,18 @@ limit = normal_rounds if round_no <= normal_rounds else max_rounds
 bonus = round_no > normal_rounds
 
 # ==================== SCREEN ====================
-st.title(":material/flight: Mahal Airways")
-st.caption("Airline CEO Simulation")
-
 phase = st.session_state.phase
 result = st.session_state.result
+veil()
 
 if result is not None:
-    # ---------- End screen ----------
-    if result == "bankrupt":
-        st.error("Bankrupt. Mahal Airways ran out of cash and can no longer operate.")
-    elif result == "survived":
-        st.warning("You survived 6 rounds, but didn't grow enough to unlock the bonus rounds.")
-    elif result == "bonus_finish":
-        st.info("You made it through the bonus rounds, but missed the ultimate prize.")
-    elif result == "ultimate":
+    # ---------- End screen: runway at dusk + annual report ----------
+    topbar(5)
+    if result == "ultimate":
         st.balloons()
-        st.success(f"Ultimate victory! 10 rounds, {money(win_cash)}+, and no more than one losing bonus quarter.",
-                   icon=":material/emoji_events:")
-    st.metric("Final cash", money(st.session_state.cash), border=True)
+    st.markdown(dusk_html(result), unsafe_allow_html=True)
+    st.markdown(report_html(), unsafe_allow_html=True)
+    st.write("")
     with st.expander("Your flight log", icon=":material/menu_book:"):
         flight_log()
     if st.button("Play again", type="primary", icon=":material/replay:"):
@@ -273,59 +663,58 @@ if result is not None:
         st.rerun()
 
 elif phase == "welcome":
-    # ---------- Stage 0: terminal entrance ----------
-    st.subheader("Welcome to the terminal")
-    st.write(f"You are the new CEO of **Mahal Airways**, a startup airline with one {aircraft} "
-             f"flying **{origin} ⇄ {destination}**.")
-    st.markdown(
-        "- **Each round is one quarter (3 months).** Check the departures board, listen to your captain, "
-        "then set your fare and marketing budget.\n"
-        "- **Forecasts are never exact.** You'll only see the real result after you fly.\n"
-        f"- **Reach {money(unlock_cash)} by round 6** to unlock bonus rounds. **Reach {money(win_cash)} by round 10** to win."
-    )
+    # ---------- Stage 0: full-screen intro scene ----------
+    st.markdown("<style>.block-container, [data-testid='stMainBlockContainer'] {padding-top:1rem;}"
+                ".stButton{opacity:0;animation:fadeUp 0.6s ease-out 4.3s forwards;}</style>",
+                unsafe_allow_html=True)
+    st.markdown(intro_html(), unsafe_allow_html=True)
+    st.write("")
     if st.button("Enter the terminal", type="primary", icon=":material/badge:"):
         st.session_state.phase = "board"
         st.rerun()
 
 elif phase == "board":
-    # ---------- Stage 1: departures board ----------
-    st.subheader("Departures")
-    alert = event["status"] != "ON TIME"
-    cells = [("FLIGHT", f"MA{100 + round_no}", "#FFC940", False),
-             ("ROUTE", f"{origin} → {destination}", "#FFC940", False),
-             ("QUARTER", season_name, "#FFC940", False),
-             ("ROUND", f"{round_no}/{limit}{' BONUS' if bonus else ''}", "#FFC940", False),
-             ("CASH", money(st.session_state.cash), "#FFC940", False),
-             ("STATUS", event["status"], event["status_color"], alert)]
-    notices = []
-    if fog_on:
-        notices.append((f"ADVISORY: {fog['status']}", "#FFB020", True))
-    if support_on:
-        notices.append((f"GOVT SUPPORT: {money(support_rule['cash'])}", "#7FB2FF", True))
-    st.markdown(board_html(cells, notices), unsafe_allow_html=True)
-    st.write("")
-    st.progress((round_no - 1) / limit, text=f"{round_no - 1} of {limit} quarters flown")
-    if st.button("Proceed to your gate", type="primary", icon=":material/directions_walk:"):
-        st.session_state.phase = "gate"
-        st.rerun()
+    # ---------- Stage 1: departures board + goal tracker ----------
+    topbar(1)
+    left, right = st.columns([2.3, 1], gap="large")
+    with left:
+        st.markdown(board_html(round_no, limit, bonus, season_name, event, fog_on, support_on),
+                    unsafe_allow_html=True)
+        st.write("")
+        if st.button("Proceed to your gate", type="primary", icon=":material/directions_walk:"):
+            st.session_state.phase = "gate"
+            st.rerun()
+    with right:
+        st.markdown(art(BELLS_SVG, "bells") + goal_html(round_no, limit, bonus) + art(TOWER_SVG, "tower"),
+                    unsafe_allow_html=True)
 
 elif phase == "gate":
     # ---------- Stage 2: gate, captain's announcement + decisions ----------
-    st.subheader(f"Gate · {season_name} · Cash {money(st.session_state.cash)}")
+    topbar(2)
     extra = ""
     if fog_on:
         extra += f'<div class="extra">{fog["text"]}</div>'
     if support_on:
         extra += f'<div class="extra">{support_rule["text"]}</div>'
-    st.markdown(f'<div class="pa"><div class="tag">CAPTAIN\'S ANNOUNCEMENT</div>'
+    st.markdown(f'<div class="pa"><div class="tag">CAPTAIN\'S ANNOUNCEMENT · {season_name.upper()} · '
+                f'CASH {money(st.session_state.cash)}</div>'
                 f'<b>Ladies and gentlemen, this is your captain speaking.</b><br>{event["text"]}{extra}</div>',
                 unsafe_allow_html=True)
     st.write("")
+    left, right = st.columns([1, 1.1], gap="large")
 
-    new_fare = st.slider("Set your fare (₹)", min_value=5000, max_value=15000,
-                         value=base_fare, step=100)
-    ad_crore = st.slider("Marketing budget this quarter (₹ crore)", min_value=0.0, max_value=10.0,
-                         value=0.0, step=0.25)
+    with left:
+        st.markdown("**Your decisions**")
+        if st.session_state.history:
+            prev = st.session_state.history[-1]
+            outcome_word = "profit" if prev["Profit"] > 0 else "loss"
+            st.markdown(f'<div class="lastq"><b>LAST QUARTER</b><br>Fare ₹{prev["Fare"]:,} · '
+                        f'{prev["Passengers"]}/{seats} passengers · {outcome_word} {money(prev["Profit"])}</div>',
+                        unsafe_allow_html=True)
+        new_fare = st.slider("Set your fare (₹)", min_value=5000, max_value=15000,
+                             value=base_fare, step=100)
+        ad_crore = st.slider("Marketing budget this quarter (₹ crore)", min_value=0.0, max_value=10.0,
+                             value=0.0, step=0.25)
     ad_spend = ad_crore * 10_000_000   # crore → rupees; the slider can't go below 0
 
     # ---------- My marketing model ----------
@@ -350,18 +739,26 @@ elif phase == "gate":
     fog_cut = fog["flights"] if fog_on else 1
     flights = round(flights_per_quarter * event["flights"] * fog_cut)
 
-    f1, f2, f3 = st.columns(3)
-    f1.metric("Forecast passengers per flight", f"{low}–{high} / {seats}", border=True)
-    f2.metric("Marketing boost", f"+{(marketing_boost - 1) * 100:.1f}% demand", border=True)
-    f3.metric("Flights this quarter", flights, border=True)
-    st.caption("Forecasts are never exact. You'll see the real result after you fly.")
+    with right:
+        st.markdown("**Forecast**")
+        st.metric("Passengers per flight", f"{low}–{high} / {seats}", border=True)
+        st.markdown(seat_map_html(low, high, small=True), unsafe_allow_html=True)
+        st.caption("Dark blue: seats you expect to fill. Light blue: might fill. Grey: likely empty.")
+        m1, m2 = st.columns(2)
+        m1.metric("Marketing boost", f"+{(marketing_boost - 1) * 100:.1f}%", border=True)
+        m2.metric("Flights this quarter", flights, border=True)
+        with st.expander(f"Where does the money go? Cost per flight: {money(flight_cost)}",
+                         icon=":material/payments:"):
+            cost_table = pd.DataFrame({"Cost per flight (₹)": flight_costs})
+            st.bar_chart(cost_table, horizontal=True)
+            st.caption("Cost shares from IndiGo's FY26 Consolidated Statement of Profit and Loss.")
 
-    with st.expander(f"Where does the money go? Cost per flight: {money(flight_cost)}", icon=":material/payments:"):
-        cost_table = pd.DataFrame({"Cost per flight (₹)": flight_costs})
-        st.bar_chart(cost_table, horizontal=True)
-        st.caption("Cost shares from IndiGo's FY26 Consolidated Statement of Profit and Loss.")
+    with left:
+        st.caption("Forecasts are never exact. You'll see the real result after you fly.")
+        clicked = st.button("Board and take off", type="primary", icon=":material/flight_takeoff:")
+        st.markdown(art(WINDOW_SVG, "window"), unsafe_allow_html=True)
 
-    if st.button("Board and take off", type="primary", icon=":material/flight_takeoff:"):
+    if clicked:
         # Actual demand lands somewhere inside the forecast range
         actual = forecast * random.uniform(1 - demand_variation, 1 + demand_variation)
         passengers = round(max(0, min(actual, seats)))
@@ -375,13 +772,14 @@ elif phase == "gate":
         st.session_state.cash += quarter_profit
         st.session_state.last = {"round": round_no, "season": season_name, "season_demand": season_demand,
                                  "event": event, "fog": fog_on, "support": support_on,
+                                 "fare": new_fare, "flights": flights,
                                  "marketing": ad_spend, "passengers": passengers,
                                  "revenue": revenue, "costs": costs, "support_cash": support_cash,
                                  "profit": quarter_profit, "cash": st.session_state.cash}
         st.session_state.history.append(
             {"Round": round_no, "Event": label, "Fare": new_fare, "Marketing": ad_spend,
-             "Passengers": passengers, "Revenue": revenue, "Costs": costs, "Support": support_cash,
-             "Profit": quarter_profit, "Cash": st.session_state.cash})
+             "Passengers": passengers, "Flights": flights, "Revenue": revenue, "Costs": costs,
+             "Support": support_cash, "Profit": quarter_profit, "Cash": st.session_state.cash})
 
         cash = st.session_state.cash
         history = st.session_state.history
@@ -404,28 +802,42 @@ elif phase == "gate":
         st.rerun()
 
 elif phase == "arrival":
-    # ---------- Stage 3: arrivals, boarding pass + why + flight log ----------
+    # ---------- Stage 3 + 4: in-flight scene, then arrivals (boarding pass + cabin + why) ----------
+    st.markdown(flight_html(round_no), unsafe_allow_html=True)
+    topbar(4)
     last = st.session_state.last
     outcome = st.session_state.outcome
-    st.subheader("Arrivals")
-    st.markdown(pass_html(last), unsafe_allow_html=True)
+    history = st.session_state.history
+    prev = history[-2] if len(history) >= 2 else None
+    st.markdown(pass_html(last, prev), unsafe_allow_html=True)
     st.write("")
 
-    reasons = explain(last)
-    if reasons:
-        st.markdown("**Why did this happen?**\n" + "\n".join(f"- {r}" for r in reasons))
+    left, right = st.columns([1.15, 1], gap="large")
+    with left:
+        st.markdown("**Your cabin this quarter**")
+        st.markdown(seat_map_html(last["passengers"]), unsafe_allow_html=True)
+        empty = seats - last["passengers"]
+        if empty > 0:
+            st.caption(f"{empty} empty seats on every one of your {last['flights']} flights. At your fare, "
+                       f"those seats were worth {money(empty * last['fare'] * last['flights'])} this quarter.")
+        else:
+            st.caption("Every seat was filled. Some travellers were turned away.")
+    with right:
+        reasons = explain(last)
+        if reasons:
+            st.markdown("**Why did this happen?**\n" + "\n".join(f"- {r}" for r in reasons))
+        st.markdown(art(INDIA_GATE_SVG, "gate-ig"), unsafe_allow_html=True)
 
     if round_no == normal_rounds and outcome is None:
         st.balloons()
         st.success(f"Bonus rounds unlocked! Can you reach {money(win_cash)} by round 10?", icon=":material/star:")
 
-    with st.expander("Flight log: cash over time and every quarter", icon=":material/menu_book:"):
-        flight_log()
-
     if outcome:
         clicked = st.button("See final results", type="primary", icon=":material/flag:")
     else:
         clicked = st.button("Next quarter", type="primary", icon=":material/luggage:")
+    with st.expander("Flight log: cash over time and every quarter", icon=":material/menu_book:"):
+        flight_log()
     if clicked:
         if outcome:
             st.session_state.result = outcome
