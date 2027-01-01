@@ -218,6 +218,9 @@ header[data-testid="stHeader"] {background:transparent;}
 .pa{background:#EAF0FF;border-left:6px solid #1E4FD8;padding:16px 20px;border-radius:10px;font-size:1.05rem;color:#0B1F44;font-family:'Inter',sans-serif;}
 .pa .tag{color:#1E4FD8;font-weight:700;letter-spacing:2px;font-size:0.75rem;}
 .pa .extra{margin-top:8px;}
+.brief{background:#FFF8E6;border-left:6px solid #FFB020;border-radius:10px;padding:12px 16px;margin-bottom:14px;color:#0B1F44;font-size:0.95rem;}
+.brief .tag{font-family:'Share Tech Mono',monospace;letter-spacing:2px;font-size:0.75rem;color:#9A6A00;}
+.brief ul{margin:6px 0 0 0;padding-left:18px;}
 .lastq{background:#FFFFFF;border:1px solid #C9D6F2;border-radius:10px;padding:10px 14px;font-size:0.92rem;color:#0B1F44;margin-bottom:12px;}
 .lastq b{font-family:'Share Tech Mono',monospace;letter-spacing:2px;font-size:0.75rem;color:#6B7A99;font-weight:400;}
 
@@ -526,6 +529,19 @@ def report_html():
     return "".join(parts)
 
 
+def briefing_html():
+    # First-flight briefing: shown in round 1 only, worked out from the model's own numbers
+    break_even = cost_per_flight / base_fare           # passengers needed at the usual fare
+    return ('<div class="brief"><div class="tag">FIRST FLIGHT BRIEFING</div><ul>'
+            f'<li>Every flight costs <b>{money(cost_per_flight)}</b> to fly, whether it is full or half empty.</li>'
+            f'<li>At the usual fare of ₹{base_fare:,}, you need about <b>{math.ceil(break_even)} passengers</b> per flight '
+            'just to break even.</li>'
+            '<li>Lower fares fill more seats; higher fares earn more per seat. Watch the cabin on the right as you '
+            'move the slider.</li>'
+            '<li>Marketing brings in extra travellers, but it costs money before you see any back.</li>'
+            '</ul></div>')
+
+
 # ==================== EVENT LOGIC (my design) ====================
 def same_season(a, b):
     # Treats "Jan–Mar" and "Jan-Mar" as the same name
@@ -705,6 +721,8 @@ elif phase == "gate":
 
     with left:
         st.markdown("**Your decisions**")
+        if round_no == 1:
+            st.markdown(briefing_html(), unsafe_allow_html=True)
         if st.session_state.history:
             prev = st.session_state.history[-1]
             outcome_word = "profit" if prev["Profit"] > 0 else "loss"
@@ -712,9 +730,14 @@ elif phase == "gate":
                         f'{prev["Passengers"]}/{seats} passengers · {outcome_word} {money(prev["Profit"])}</div>',
                         unsafe_allow_html=True)
         new_fare = st.slider("Set your fare (₹)", min_value=5000, max_value=15000,
-                             value=base_fare, step=100)
+                             value=base_fare, step=100,
+                             help=f"Your ticket price. The usual fare on this route is ₹{base_fare:,}. "
+                                  "Lower fares fill more seats; higher fares earn more from each seat.")
         ad_crore = st.slider("Marketing budget this quarter (₹ crore)", min_value=0.0, max_value=10.0,
-                             value=0.0, step=0.25)
+                             value=0.0, step=0.25,
+                             help=f"Advertising for this quarter. It brings in extra travellers, but each extra "
+                                  f"crore brings back less than the one before. A typical airline budget here is "
+                                  f"about {money(reference_ad_budget)}.")
     ad_spend = ad_crore * 10_000_000   # crore → rupees; the slider can't go below 0
 
     # ---------- My marketing model ----------
@@ -741,12 +764,16 @@ elif phase == "gate":
 
     with right:
         st.markdown("**Forecast**")
-        st.metric("Passengers per flight", f"{low}–{high} / {seats}", border=True)
+        st.metric("Passengers per flight", f"{low}–{high} / {seats}", border=True,
+                  help=f"How many of the {seats} seats should be filled on each flight. "
+                       "The real number can land anywhere in this range.")
         st.markdown(seat_map_html(low, high, small=True), unsafe_allow_html=True)
         st.caption("Dark blue: seats you expect to fill. Light blue: might fill. Grey: likely empty.")
         m1, m2 = st.columns(2)
-        m1.metric("Marketing boost", f"+{(marketing_boost - 1) * 100:.1f}%", border=True)
-        m2.metric("Flights this quarter", flights, border=True)
+        m1.metric("Marketing boost", f"+{(marketing_boost - 1) * 100:.1f}%", border=True,
+                  help="How much extra demand your marketing creates this quarter.")
+        m2.metric("Flights this quarter", flights, border=True,
+                  help="How many flights you can operate. Groundings, crew disruption and fog cut this number.")
         with st.expander(f"Where does the money go? Cost per flight: {money(flight_cost)}",
                          icon=":material/payments:"):
             cost_table = pd.DataFrame({"Cost per flight (₹)": flight_costs})
