@@ -198,6 +198,9 @@ header[data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDecor
 .intro .orn circle, .upgrade .orn circle, .dusk .orn circle{fill:#FFC940;}
 .upgrade .orn svg, .dusk .orn svg{stroke:#FFC940;}
 
+.breakeven{border-radius:10px;padding:10px 14px;margin:6px 0 12px;font-size:0.95rem;color:#0B1F44;border-left:6px solid;}
+.breakeven b.n{font-family:'Barlow Condensed',sans-serif;font-size:1.25rem;}
+
 /* Fade between screens: each new screen starts under a sky-coloured veil */
 .veil{position:fixed;inset:0;background:#E4EDFF;z-index:999990;pointer-events:none;animation:veil 0.5s ease-out forwards;}
 
@@ -628,6 +631,26 @@ def report_html():
     return "".join(parts)
 
 
+def breakeven_html(fare, flight_cost, ad_spend, flights, low, high):
+    # How many passengers each flight needs to pay for itself at this fare (marketing spread over the flights)
+    cost_each = flight_cost + (ad_spend / flights if flights else 0)
+    needed = math.ceil(cost_each / fare)
+    if needed > seats:
+        colour, bg = "#D62828", "#FDECEC"
+        text = (f"At ₹{fare:,}, even a completely full plane can't pay for a flight "
+                f"({money(cost_each)} per flight, including marketing).")
+    else:
+        if low >= needed:
+            colour, bg, verdict = "#1B8A3A", "#EAF7EE", "Your forecast is above this line."
+        elif high >= needed:
+            colour, bg, verdict = "#B7791F", "#FFF6E5", "Your forecast is close to this line: it could go either way."
+        else:
+            colour, bg, verdict = "#D62828", "#FDECEC", "Your forecast is below this line."
+        text = (f"At ₹{fare:,} you need <b class='n'>{needed} passengers</b> per flight to cover its "
+                f"{money(cost_each)} cost (including marketing). {verdict}")
+    return f'<div class="breakeven" style="border-color:{colour};background:{bg}">{text}</div>'
+
+
 def briefing_html():
     # First-flight briefing: shown in round 1 only, worked out from the model's own numbers
     break_even = cost_per_flight / base_fare           # passengers needed at the usual fare
@@ -872,6 +895,7 @@ elif phase == "gate":
                        "The real number can land anywhere in this range.")
         st.markdown(seat_map_html(low, high, small=True), unsafe_allow_html=True)
         st.caption("Dark blue: seats you expect to fill. Light blue: might fill. Grey: likely empty.")
+        st.markdown(breakeven_html(new_fare, flight_cost, ad_spend, flights, low, high), unsafe_allow_html=True)
         m1, m2 = st.columns(2)
         m1.metric("Marketing boost", f"+{(marketing_boost - 1) * 100:.1f}%", border=True,
                   help="How much extra demand your marketing creates this quarter.")
